@@ -1,8 +1,9 @@
 """Shared training code for every method (LoRA, QLoRA, DoRA).
 
 Each method's script only loads the model and attaches its adapter, then calls run().
-Hyperparameters, the training loop, evaluation and measurements live here (the dataset
-code lives in data/), so every method is trained and measured under exactly the same conditions.
+Hyperparameters, model loading, the training loop and measurements live here; the dataset code
+lives in data/ and the evaluation code in evaluation/. So every method is trained and measured
+under exactly the same conditions.
 """
 
 from __future__ import annotations
@@ -19,6 +20,9 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, get_linear_schedul
 
 import data
 from data.loader import build_loaders
+from evaluation.accuracy import add_eval_args, check_eval_tasks, evaluate_accuracy, load_test_sets
+from evaluation.generate import generate_samples
+from evaluation.loss import eval_loss
 
 
 # ---------------------------------------------------------------------------
@@ -36,8 +40,7 @@ def parse_args(method_tag: str, argv=None, **defaults):
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="meta-llama/Meta-Llama-3-8B")
     # data
-    p.add_argument("--dataset", default="commonsense", choices=sorted(data.DATASETS),
-                   help="commonsense: main experiment, alpaca: quick check that training runs")
+    p.add_argument("--dataset", default="commonsense", choices=sorted(data.DATASETS))
     p.add_argument("--num_train", type=int, default=-1, help="-1: every example not used for eval")
     p.add_argument("--num_eval", type=int, default=120, help="held out from the training file, for eval loss")
     p.add_argument("--max_len", type=int, default=256)
@@ -56,11 +59,7 @@ def parse_args(method_tag: str, argv=None, **defaults):
     p.add_argument("--grad_accum", type=int, default=1)
     p.add_argument("--warmup_steps", type=int, default=100)
     p.add_argument("--no_grad_ckpt", action="store_true", help="disable gradient checkpointing")
-    # accuracy on test sets (datasets that have them, e.g. commonsense)
-    p.add_argument("--eval_tasks", default="all", help='"all", "none" or e.g. "boolq,piqa"')
-    p.add_argument("--eval_limit", type=int, default=0, help="examples per task (0: whole test set)")
-    p.add_argument("--eval_batch_size", type=int, default=16)
-    p.add_argument("--eval_max_new_tokens", type=int, default=32)
+    add_eval_args(p)
     # bookkeeping
     p.add_argument("--log_every", type=int, default=10)
     p.add_argument("--save_every", type=int, default=1000, help="also save the adapter every N steps (0: only at the end)")
@@ -68,11 +67,7 @@ def parse_args(method_tag: str, argv=None, **defaults):
     p.add_argument("--output_dir", default=None, help="default: outputs/<method>-<dataset>-<targets>-r<r>")
     p.set_defaults(**defaults)
     args = p.parse_args(argv)
-    # Catch a typo in --eval_tasks now, not after hours of training
-    dataset = data.get(args.dataset)
-    unknown = [t for t in eval_task_names(dataset, args.eval_tasks) if t not in dataset.TASKS]
-    if unknown:
-        p.error(f"unknown --eval_tasks {unknown}, choose from {list(dataset.TASKS)}")
+    check_eval_tasks(p, args)  # catch a typo now, not after hours of training
     if args.output_dir is None:
         name = f"{method_tag}-{args.dataset}-{targets_tag(args.targets)}-r{args.r}"
         args.output_dir = os.path.join("outputs", name)
@@ -89,15 +84,6 @@ def targets_tag(targets: str) -> str:
 def peft_targets(targets: str):
     """PEFT takes "all-linear" as a string, otherwise a list of module names."""
     return "all-linear" if targets == "all-linear" else [t.strip() for t in targets.split(",") if t.strip()]
-
-
-def eval_task_names(dataset, eval_tasks: str) -> list[str]:
-    """Test sets to score: none if the dataset has no test sets (alpaca) or eval_tasks is "none"."""
-    if not hasattr(dataset, "TASKS") or eval_tasks == "none":
-        return []
-    if eval_tasks == "all":
-        return list(dataset.TASKS)
-    return [t.strip() for t in eval_tasks.split(",") if t.strip()]
 
 
 def set_seed(seed: int):
@@ -135,8 +121,13 @@ def load_model(args):
     Llama 3 is gated: accept the license on Hugging Face and log in first.
     """
     tokenizer = load_tokenizer(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to("cuda")
+    # use_kernels=False: transformers 5 otherwise swaps in Triton kernels downloaded from the Hub
+    # (RMSNorm, rotary, ...). Plain PyTorch ops keep every method on the same, reproducible code.
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16, use_kernels=False).to("cuda")
     model.config.use_cache = False  # the cache is only for generation; generate() turns it on
+    # generation_config.json sets max_length=4096; with our max_new_tokens every generate() call
+    # would log "Both max_new_tokens and max_length seem to have been set". Length comes from max_new_tokens.
+    model.generation_config.max_length = None
     enable_gradient_checkpointing(model, args)
     return model, tokenizer
 
@@ -153,91 +144,6 @@ def count_parameters(model) -> tuple[int, int]:
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in model.parameters())
     return trainable, total
-
-
-# ---------------------------------------------------------------------------
-# Evaluation
-# ---------------------------------------------------------------------------
-
-@torch.no_grad()
-def evaluate(model, loader, device):
-    """Token-weighted mean loss over the tokens that have a label."""
-    model.eval()
-    total, count = 0.0, 0
-    for batch in loader:
-        batch = {k: v.to(device) for k, v in batch.items()}
-        loss = model(**batch).loss
-        n = (batch["labels"][:, 1:] != -100).sum().item()  # the model shifts labels by one
-        total += loss.item() * n
-        count += n
-    model.train()
-    return total / max(count, 1)
-
-
-@torch.no_grad()
-def generate(model, tokenizer, prompts, device, max_new_tokens, batch_size=1):
-    """Greedy generation for a list of prompt strings; returns only the new text of each.
-
-    Batches are left-padded so every prompt ends right where generation starts.
-    """
-    model.eval()
-    model.config.use_cache = True
-    old_side, tokenizer.padding_side = tokenizer.padding_side, "left"
-    outs = []
-    for i in range(0, len(prompts), batch_size):
-        chunk = [tokenizer.bos_token + p for p in prompts[i:i + batch_size]]
-        enc = tokenizer(chunk, return_tensors="pt", padding=True, add_special_tokens=False).to(device)
-        gen = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False,
-                             pad_token_id=tokenizer.pad_token_id)
-        outs += tokenizer.batch_decode(gen[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
-    tokenizer.padding_side = old_side
-    model.config.use_cache = False
-    model.train()
-    return outs
-
-
-def generate_samples(model, tokenizer, dataset, device, max_new_tokens=128):
-    """Answers to the dataset's fixed SAMPLE_PROMPTS, to compare before / after training."""
-    prompts = [dataset.build_prompt(ex) for ex in dataset.SAMPLE_PROMPTS]
-    responses = generate(model, tokenizer, prompts, device, max_new_tokens)
-    return [{"instruction": ex["instruction"], "response": r} for ex, r in zip(dataset.SAMPLE_PROMPTS, responses)]
-
-
-def load_test_sets(dataset, args) -> dict:
-    """{task: test set} for --eval_tasks, cut to --eval_limit. Called before training, so a
-    download problem shows up at once instead of after hours of training."""
-    test_sets = {}
-    for task in eval_task_names(dataset, args.eval_tasks):
-        test = dataset.load_test(task)
-        if args.eval_limit:
-            test = test.select(range(min(args.eval_limit, len(test))))
-        test_sets[task] = test
-    return test_sets
-
-
-def evaluate_accuracy(model, tokenizer, dataset, test_sets, args, device):
-    """Accuracy on each test set (from load_test_sets). Returns {task: %, "avg": %}.
-
-    Every prediction is written to <output_dir>/predictions/<task>.jsonl for inspection.
-    """
-    pred_dir = os.path.join(args.output_dir, "predictions")
-    os.makedirs(pred_dir, exist_ok=True)
-    results = {}
-    for task, test in test_sets.items():
-        start = time.time()
-        outputs = generate(model, tokenizer, [dataset.build_prompt(ex) for ex in test], device,
-                           args.eval_max_new_tokens, args.eval_batch_size)
-        correct = 0
-        with open(os.path.join(pred_dir, f"{task}.jsonl"), "w", encoding="utf-8") as f:
-            for ex, out in zip(test, outputs):
-                pred = dataset.extract_answer(task, out)
-                correct += pred == ex["answer"]
-                f.write(json.dumps({"answer": ex["answer"], "pred": pred, "output": out}) + "\n")
-        results[task] = 100 * correct / len(test)
-        print(f"accuracy {task}: {results[task]:.1f}% ({correct}/{len(test)}, {time.time() - start:.0f}s)")
-    results["avg"] = sum(results.values()) / len(results)
-    print(f"accuracy avg: {results['avg']:.1f}%")
-    return results
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +178,7 @@ def run(model, tokenizer, args, method: str, save_adapter):
     print(f"optimizer steps {steps} (warmup {warmup}), effective batch {args.batch_size * args.grad_accum}")
 
     samples_before = generate_samples(model, tokenizer, dataset, device)
-    eval_before = evaluate(model, eval_loader, device)
+    eval_before = eval_loss(model, eval_loader, device)
     print(f"eval loss before: {eval_before:.4f}")
 
     # Train
@@ -305,7 +211,7 @@ def run(model, tokenizer, args, method: str, save_adapter):
     train_time = time.time() - start
     peak_gb = torch.cuda.max_memory_allocated() / 2**30
 
-    eval_after = evaluate(model, eval_loader, device)
+    eval_after = eval_loss(model, eval_loader, device)
     samples_after = generate_samples(model, tokenizer, dataset, device)
     print(f"eval loss after: {eval_after:.4f}")
 

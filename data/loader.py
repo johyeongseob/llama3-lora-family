@@ -1,4 +1,4 @@
-"""Turn a dataset module (data/alpaca.py, data/commonsense.py) into train / eval DataLoaders."""
+"""Turn a dataset module (e.g. data/commonsense.py) into train / eval DataLoaders."""
 
 import torch
 from torch.utils.data import DataLoader

@@ -11,7 +11,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import data  # noqa: E402
-from data import alpaca, commonsense, loader  # noqa: E402
+from data import commonsense, loader  # noqa: E402
 
 
 class CharTokenizer:
@@ -27,25 +27,23 @@ def example(output="Paris.", input_=""):
 
 
 def test_dataset_registry():
-    assert data.get("alpaca") is alpaca
     assert data.get("commonsense") is commonsense
     with pytest.raises(ValueError):
         data.get("nope")
 
 
-@pytest.mark.parametrize("module", [alpaca, commonsense])
-def test_prompt_with_and_without_input(module):
-    no_input = module.build_prompt(example())
+def test_prompt_with_and_without_input():
+    no_input = commonsense.build_prompt(example())
     assert "### Input:" not in no_input and no_input.endswith("### Response:\n")
-    assert "### Input:\nsome context" in module.build_prompt(example(input_="some context"))
+    assert "### Input:\nsome context" in commonsense.build_prompt(example(input_="some context"))
 
 
 def test_loss_only_on_response():
     """BOS and prompt tokens get label -100, response tokens + EOS keep their ids."""
     tok = CharTokenizer()
     ex = example()
-    out = loader.tokenize_fn(alpaca.build_prompt, tok, max_len=10_000)(ex)
-    n_prompt = 1 + len(alpaca.build_prompt(ex))  # BOS + prompt characters
+    out = loader.tokenize_fn(commonsense.build_prompt, tok, max_len=10_000)(ex)
+    n_prompt = 1 + len(commonsense.build_prompt(ex))  # BOS + prompt characters
     assert out["labels"][:n_prompt] == [-100] * n_prompt
     assert out["labels"][n_prompt:] == out["input_ids"][n_prompt:]
     assert out["input_ids"][-1] == tok.eos_token_id
@@ -53,15 +51,15 @@ def test_loss_only_on_response():
 
 
 def test_train_on_inputs_labels_everything():
-    out = loader.tokenize_fn(alpaca.build_prompt, CharTokenizer(), max_len=10_000, train_on_inputs=True)(example())
+    out = loader.tokenize_fn(commonsense.build_prompt, CharTokenizer(), max_len=10_000, train_on_inputs=True)(example())
     assert out["labels"] == out["input_ids"]
 
 
 def test_truncation_can_remove_the_whole_response():
     tok = CharTokenizer()
-    short = loader.tokenize_fn(alpaca.build_prompt, tok, max_len=5)(example())
+    short = loader.tokenize_fn(commonsense.build_prompt, tok, max_len=5)(example())
     assert not loader.has_answer(short)  # dropped by build_loaders()
-    assert loader.has_answer(loader.tokenize_fn(alpaca.build_prompt, tok, max_len=10_000)(example()))
+    assert loader.has_answer(loader.tokenize_fn(commonsense.build_prompt, tok, max_len=10_000)(example()))
 
 
 def test_collate_pads_right_and_masks():

@@ -8,11 +8,15 @@ LoRA from scratch, QLoRA and DoRA on Llama 3 8B: implementation, memory and accu
 ## 구조
 
 ```
-common.py                    모든 방법이 공유: 인자, 학습 루프, eval loss, 정답률 평가, 측정, 저장
+common.py                    모든 방법이 공유: 인자, 모델 로딩, 학습 루프, 측정, 저장
 data/                        데이터셋 코드 (학습 코드와 분리, --dataset으로 선택)
-  alpaca.py                  yahma/alpaca-cleaned: 프롬프트 형식
   commonsense.py             상식 추론 8종 (DoRA 논문): 프롬프트, 학습/테스트 파일, 정답 추출
   loader.py                  토큰화 (공통), 학습/평가 분할, 잘린 예시 제외, 배치 패딩
+evaluation/                  평가 코드 (학습 코드와 분리)
+  loss.py                    eval loss (검증 120개, 토큰 가중 평균)
+  generate.py                greedy 배치 생성, 학습 전후 샘플
+  accuracy.py                과제별 정답률: 옵션, 테스트셋 로딩, 정답 비교
+  eval_accuracy.py           학습 없이 정답률만: 원래 모델, 또는 저장한 PEFT 어댑터
 lora/
   lora_scratch.py            LoRA 직접 구현: LoRALinear, inject_lora, merge_lora, save/load
   train_lora_scratch.py      common.load_model() → inject_lora()       → common.run()
@@ -22,12 +26,13 @@ dora/                        (예정)
 tests/
   test_lora.py               작은 랜덤 Llama로 직접 구현 검증 (CPU, 다운로드 없음)
   test_data.py               데이터 처리 검증 (CPU, 다운로드 없음)
-  test_common.py             common.py 보조 함수 검증
+  test_common.py             common.py 인자와 보조 함수 검증
+  test_evaluation.py         평가 과제 이름, 평가 스크립트 인자 검증
 outputs/                     학습 결과 (git에 올리지 않음)
 ```
 
 방법별 스크립트는 "모델을 어떻게 불러오고 어댑터를 어떻게 붙이는가"만 다르고,
-나머지는 모두 `common.py`와 `data/`를 쓴다. 그래서 모든 방법이 같은 데이터, 같은 학습 루프,
+나머지는 모두 `common.py`, `data/`, `evaluation/`을 쓴다. 그래서 모든 방법이 같은 데이터, 같은 학습 루프,
 같은 측정 방식으로 비교된다.
 
 ## LoRA 구현 요약
@@ -63,7 +68,6 @@ W0: d x k (고정), A: r x k (Kaiming 초기화), B: d x r (0으로 초기화)
 | 값 | 데이터 | 평가 |
 |---|---|---|
 | `commonsense` (기본, 본 실험) | DoRA 논문의 상식 추론 8종 (LLM-Adapters `commonsense_170k.json`, 약 17만 개) | eval loss + **8개 테스트셋 정답률** |
-| `alpaca` (짧은 동작 확인용) | `yahma/alpaca-cleaned`, 아래 확인용 옵션과 함께 써서 학습 2,000개만 | eval loss, 생성 샘플 |
 
 데이터 파일은 처음 실행할 때 `HF_HOME` 아래로 자동으로 받는다 (commonsense는 GitHub의 LLM-Adapters 저장소에서).
 응답 토큰이 `max_len`에서 모두 잘린 예시는 제외한다.
@@ -83,11 +87,6 @@ CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft \
 
 # 2) 논문 설정 (LLaMA3-8B LoRA: 평균 80.8). 17만 개 × 3 epoch라 10시간 이상 걸린다
 CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft
-
-# Alpaca로 짧게 확인 (정답률 평가 없음)
-CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft --dataset alpaca \
-  --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
-  --output_dir outputs/lora-peft-alpaca-check
 ```
 
 기본값은 DoRA 공식 코드(`NVlabs/DoRA`, `commonsense_reasoning/`)의 LLaMA3-8B 설정을 따른다.
@@ -107,6 +106,20 @@ CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft --dataset alpaca \
 | 프롬프트 | 같은 문구, f-string 안의 들여쓰기 포함 | 같은 문구, 들여쓰기 없음 |
 | 정답률 평가 | beam search 4개, 배치 1 | greedy, 배치 16 (훨씬 빠름) |
 
+### 파인튜닝 없이 평가 (`evaluation/eval_accuracy.py`)
+
+학습 끝의 정답률 평가와 같은 프롬프트, 같은 생성, 같은 채점으로 정답률만 잰다.
+
+```bash
+# 원래 Llama-3-8B (파인튜닝 없음). 테스트 22,419개 전체, 10~15분
+CUDA_VISIBLE_DEVICES=1 python -u -m evaluation.eval_accuracy
+# 저장한 PEFT 어댑터 (결과는 어댑터 옆 eval/ 폴더에)
+CUDA_VISIBLE_DEVICES=1 python -u -m evaluation.eval_accuracy --adapter outputs/lora-peft-check/peft_adapter
+```
+
+원래 모델은 답 형식(`answer1`, `ending2` 등)을 배운 적이 없어서, 형식을 못 지켜 틀린 경우가 섞인다.
+보기별 확률을 비교하는 표준 zero-shot 점수(lm-eval-harness 등)와는 다른 값이다.
+
 ### 결과 파일
 
 결과는 `outputs/<방법>-<데이터셋>-<대상층>-r<r>/`에 저장된다 (예: `outputs/lora-peft-commonsense-qkvud-r32/`). `--output_dir`로 바꿀 수 있다.
@@ -123,6 +136,7 @@ CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft --dataset alpaca \
 
 | 방법 | r | BoolQ | PIQA | SIQA | HellaSwag | WinoGrande | ARC-e | ARC-c | OBQA | 평균 |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 원래 모델 (파인튜닝 없음, 이 저장소) | - | | | | | | | | | |
 | LoRA (DoRA 논문) | 32 | 70.8 | 85.2 | 79.9 | 91.7 | 84.3 | 84.2 | 71.2 | 79.0 | 80.8 |
 | DoRA (DoRA 논문) | 32 | 74.6 | 89.3 | 79.9 | 95.5 | 85.6 | 90.5 | 80.4 | 85.8 | 85.2 |
 | LoRA (PEFT, 이 저장소) | 32 | | | | | | | | | |
