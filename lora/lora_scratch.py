@@ -64,12 +64,6 @@ class LoRALinear(nn.Module):
             self.base.weight += self.delta_weight().to(self.base.weight.dtype)
             self.merged = True
 
-    @torch.no_grad()
-    def unmerge(self) -> None:
-        if self.merged:
-            self.base.weight -= self.delta_weight().to(self.base.weight.dtype)
-            self.merged = False
-
     def extra_repr(self) -> str:
         return f"r={self.r}, alpha={self.alpha}, scaling={self.scaling:g}, merged={self.merged}"
 
@@ -114,13 +108,6 @@ def inject_lora(
 
 def lora_modules(model: nn.Module) -> list[LoRALinear]:
     return [m for m in model.modules() if isinstance(m, LoRALinear)]
-
-
-def count_parameters(model: nn.Module) -> tuple[int, int]:
-    """(trainable, total). LoRA adds r * (d + k) per wrapped layer."""
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    total = sum(p.numel() for p in model.parameters())
-    return trainable, total
 
 
 def lora_state_dict(model: nn.Module) -> dict[str, torch.Tensor]:

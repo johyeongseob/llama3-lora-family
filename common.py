@@ -15,7 +15,7 @@ import random
 import time
 
 import torch
-from transformers import AutoTokenizer, get_linear_schedule_with_warmup
+from transformers import AutoModelForCausalLM, AutoTokenizer, get_linear_schedule_with_warmup
 
 import data
 from data.loader import build_loaders
@@ -24,11 +24,6 @@ from data.loader import build_loaders
 # ---------------------------------------------------------------------------
 # Arguments
 # ---------------------------------------------------------------------------
-
-# Short run to check that everything works end to end (--quick): a few minutes of training,
-# 100 test examples per task. Applied on top of the paper defaults.
-QUICK = {"num_train": 2000, "epochs": 1, "warmup_steps": 10, "eval_limit": 100, "save_every": 0}
-
 
 def parse_args(method_tag: str, argv=None, **defaults):
     """Common arguments. Defaults follow the DoRA paper's LLaMA3-8B LoRA setting on commonsense
@@ -67,20 +62,19 @@ def parse_args(method_tag: str, argv=None, **defaults):
     p.add_argument("--eval_batch_size", type=int, default=16)
     p.add_argument("--eval_max_new_tokens", type=int, default=32)
     # bookkeeping
-    p.add_argument("--quick", action="store_true", help=f"short end-to-end check: {QUICK}")
     p.add_argument("--log_every", type=int, default=10)
     p.add_argument("--save_every", type=int, default=1000, help="also save the adapter every N steps (0: only at the end)")
     p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--output_dir", default=None, help="default: outputs/<method>-<dataset>-<targets>-r<r>[-quick]")
+    p.add_argument("--output_dir", default=None, help="default: outputs/<method>-<dataset>-<targets>-r<r>")
     p.set_defaults(**defaults)
     args = p.parse_args(argv)
-    if args.quick:
-        for k, v in QUICK.items():
-            setattr(args, k, v)
+    # Catch a typo in --eval_tasks now, not after hours of training
+    dataset = data.get(args.dataset)
+    unknown = [t for t in eval_task_names(dataset, args.eval_tasks) if t not in dataset.TASKS]
+    if unknown:
+        p.error(f"unknown --eval_tasks {unknown}, choose from {list(dataset.TASKS)}")
     if args.output_dir is None:
         name = f"{method_tag}-{args.dataset}-{targets_tag(args.targets)}-r{args.r}"
-        if args.quick:
-            name += "-quick"
         args.output_dir = os.path.join("outputs", name)
     return args
 
@@ -95,6 +89,15 @@ def targets_tag(targets: str) -> str:
 def peft_targets(targets: str):
     """PEFT takes "all-linear" as a string, otherwise a list of module names."""
     return "all-linear" if targets == "all-linear" else [t.strip() for t in targets.split(",") if t.strip()]
+
+
+def eval_task_names(dataset, eval_tasks: str) -> list[str]:
+    """Test sets to score: none if the dataset has no test sets (alpaca) or eval_tasks is "none"."""
+    if not hasattr(dataset, "TASKS") or eval_tasks == "none":
+        return []
+    if eval_tasks == "all":
+        return list(dataset.TASKS)
+    return [t.strip() for t in eval_tasks.split(",") if t.strip()]
 
 
 def set_seed(seed: int):
@@ -124,6 +127,25 @@ def enable_gradient_checkpointing(model, args):
         return
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.enable_input_require_grads()
+
+
+def load_model(args):
+    """Tokenizer + base model in bf16 on the GPU, ready for an adapter (LoRA scratch / PEFT, DoRA).
+
+    Llama 3 is gated: accept the license on Hugging Face and log in first.
+    """
+    tokenizer = load_tokenizer(args.model)
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to("cuda")
+    model.config.use_cache = False  # the cache is only for generation; generate() turns it on
+    enable_gradient_checkpointing(model, args)
+    return model, tokenizer
+
+
+def save_peft_adapter(model, output_dir) -> str:
+    """For PEFT models: adapter_model.safetensors + adapter_config.json in <output_dir>/peft_adapter."""
+    path = os.path.join(output_dir, "peft_adapter")
+    model.save_pretrained(path)
+    return path
 
 
 def count_parameters(model) -> tuple[int, int]:
@@ -181,31 +203,39 @@ def generate_samples(model, tokenizer, dataset, device, max_new_tokens=128):
     return [{"instruction": ex["instruction"], "response": r} for ex, r in zip(dataset.SAMPLE_PROMPTS, responses)]
 
 
-def evaluate_accuracy(model, tokenizer, dataset, args, device):
-    """Accuracy on each test set (datasets with TASKS, e.g. commonsense). Returns {task: %, "avg": %}.
-
-    Every prediction is written to <output_dir>/predictions/<task>.jsonl for inspection.
-    """
-    tasks = list(dataset.TASKS) if args.eval_tasks == "all" else [t.strip() for t in args.eval_tasks.split(",")]
-    pred_dir = os.path.join(args.output_dir, "predictions")
-    os.makedirs(pred_dir, exist_ok=True)
-    results = {}
-    for task in tasks:
+def load_test_sets(dataset, args) -> dict:
+    """{task: test set} for --eval_tasks, cut to --eval_limit. Called before training, so a
+    download problem shows up at once instead of after hours of training."""
+    test_sets = {}
+    for task in eval_task_names(dataset, args.eval_tasks):
         test = dataset.load_test(task)
         if args.eval_limit:
             test = test.select(range(min(args.eval_limit, len(test))))
+        test_sets[task] = test
+    return test_sets
+
+
+def evaluate_accuracy(model, tokenizer, dataset, test_sets, args, device):
+    """Accuracy on each test set (from load_test_sets). Returns {task: %, "avg": %}.
+
+    Every prediction is written to <output_dir>/predictions/<task>.jsonl for inspection.
+    """
+    pred_dir = os.path.join(args.output_dir, "predictions")
+    os.makedirs(pred_dir, exist_ok=True)
+    results = {}
+    for task, test in test_sets.items():
         start = time.time()
         outputs = generate(model, tokenizer, [dataset.build_prompt(ex) for ex in test], device,
                            args.eval_max_new_tokens, args.eval_batch_size)
         correct = 0
-        with open(os.path.join(pred_dir, f"{task}.jsonl"), "w") as f:
+        with open(os.path.join(pred_dir, f"{task}.jsonl"), "w", encoding="utf-8") as f:
             for ex, out in zip(test, outputs):
                 pred = dataset.extract_answer(task, out)
                 correct += pred == ex["answer"]
                 f.write(json.dumps({"answer": ex["answer"], "pred": pred, "output": out}) + "\n")
         results[task] = 100 * correct / len(test)
         print(f"accuracy {task}: {results[task]:.1f}% ({correct}/{len(test)}, {time.time() - start:.0f}s)")
-    results["avg"] = sum(results[t] for t in tasks) / len(tasks)
+    results["avg"] = sum(results.values()) / len(results)
     print(f"accuracy avg: {results['avg']:.1f}%")
     return results
 
@@ -229,6 +259,9 @@ def run(model, tokenizer, args, method: str, save_adapter):
     print(f"[{method}] trainable {trainable:,} / total {total:,} ({100 * trainable / total:.3f}%)")
 
     train_loader, eval_loader = build_loaders(tokenizer, args)
+    test_sets = load_test_sets(dataset, args)
+    if test_sets:
+        print("test sets: " + ", ".join(f"{t} {len(ds)}" for t, ds in test_sets.items()))
 
     # Optimizer only over the adapter parameters
     params = [p for p in model.parameters() if p.requires_grad]
@@ -297,8 +330,8 @@ def run(model, tokenizer, args, method: str, save_adapter):
     write_json(metrics, os.path.join(args.output_dir, "metrics.json"))
     write_json({"before": samples_before, "after": samples_after}, os.path.join(args.output_dir, "samples.json"))
 
-    if hasattr(dataset, "TASKS") and args.eval_tasks != "none":
-        metrics["accuracy"] = evaluate_accuracy(model, tokenizer, dataset, args, device)
+    if test_sets:
+        metrics["accuracy"] = evaluate_accuracy(model, tokenizer, dataset, test_sets, args, device)
         write_json(metrics, os.path.join(args.output_dir, "metrics.json"))
 
     print(json.dumps({k: v for k, v in metrics.items() if k != "args"}, indent=2))
@@ -306,7 +339,7 @@ def run(model, tokenizer, args, method: str, save_adapter):
 
 
 def write_json(obj, path):
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(obj, f, indent=2, ensure_ascii=False)
 
 

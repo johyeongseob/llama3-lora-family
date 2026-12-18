@@ -1,4 +1,4 @@
-"""LoRA with the from-scratch implementation (lora/lora.py), no PEFT.
+"""LoRA with the from-scratch implementation (lora/lora_scratch.py), no PEFT.
 
     h = W0 x + (alpha / r) * B A x        W0 frozen (bf16), A and B trained (fp32)
 
@@ -9,17 +9,18 @@ What is specific to this method:
 Everything else (data, training loop, measurements) is in common.py.
 
 Run from the repository root:
-    CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_scratch --quick   # short check
-    CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_scratch           # DoRA paper setting (commonsense)
+    # DoRA paper setting (commonsense)
+    CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_scratch
+    # short check first (2,000 examples, 1 epoch, 100 test examples per task)
+    CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_scratch \
+        --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
+        --output_dir outputs/lora-scratch-check
 """
 
 import os
 
-import torch
-from transformers import AutoModelForCausalLM
-
 import common
-from lora.lora import inject_lora, save_lora
+from lora.lora_scratch import inject_lora, save_lora
 
 
 def save_adapter(model, output_dir):
@@ -32,11 +33,8 @@ def main():
     args = common.parse_args(method_tag="lora-scratch")
     common.set_seed(args.seed)
 
-    # 1. Model in bf16 (Llama 3 is gated: accept the license on Hugging Face and log in first)
-    tokenizer = common.load_tokenizer(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to("cuda")
-    model.config.use_cache = False
-    common.enable_gradient_checkpointing(model, args)
+    # 1. Model in bf16
+    model, tokenizer = common.load_model(args)
 
     # 2. LoRA: freeze W0, add B A next to the target layers
     wrapped = inject_lora(model, args.targets, r=args.r, alpha=args.alpha, dropout=args.dropout)

@@ -2,7 +2,7 @@
 
 LoRA from scratch, QLoRA and DoRA on Llama 3 8B: implementation, memory and accuracy comparison.
 
-- **LoRA**: PEFT 없이 직접 구현 (`lora/lora.py`)하고, PEFT 결과와 일치하는지 테스트로 검증
+- **LoRA**: PEFT 없이 직접 구현 (`lora/lora_scratch.py`)하고, PEFT 결과와 일치하는지 테스트로 검증
 - **QLoRA / DoRA**: Hugging Face PEFT + bitsandbytes 사용 (예정, `qlora/`, `dora/`)
 
 ## 구조
@@ -14,9 +14,9 @@ data/                        데이터셋 코드 (학습 코드와 분리, --dat
   commonsense.py             상식 추론 8종 (DoRA 논문): 프롬프트, 학습/테스트 파일, 정답 추출
   loader.py                  토큰화 (공통), 학습/평가 분할, 잘린 예시 제외, 배치 패딩
 lora/
-  lora.py                    LoRA 직접 구현: LoRALinear, inject_lora, merge_lora, save/load
-  train_lora_scratch.py      bf16 로딩 → inject_lora()        → common.run()
-  train_lora_peft.py         bf16 로딩 → LoraConfig + PEFT    → common.run()
+  lora_scratch.py            LoRA 직접 구현: LoRALinear, inject_lora, merge_lora, save/load
+  train_lora_scratch.py      common.load_model() → inject_lora()       → common.run()
+  train_lora_peft.py         common.load_model() → LoraConfig + PEFT   → common.run()
 qlora/                       (예정)
 dora/                        (예정)
 tests/
@@ -63,7 +63,7 @@ W0: d x k (고정), A: r x k (Kaiming 초기화), B: d x r (0으로 초기화)
 | 값 | 데이터 | 평가 |
 |---|---|---|
 | `commonsense` (기본, 본 실험) | DoRA 논문의 상식 추론 8종 (LLM-Adapters `commonsense_170k.json`, 약 17만 개) | eval loss + **8개 테스트셋 정답률** |
-| `alpaca` (짧은 동작 확인용) | `yahma/alpaca-cleaned`, `--quick`과 함께 써서 학습 2,000개만 | eval loss, 생성 샘플 |
+| `alpaca` (짧은 동작 확인용) | `yahma/alpaca-cleaned`, 아래 확인용 옵션과 함께 써서 학습 2,000개만 | eval loss, 생성 샘플 |
 
 데이터 파일은 처음 실행할 때 `HF_HOME` 아래로 자동으로 받는다 (commonsense는 GitHub의 LLM-Adapters 저장소에서).
 응답 토큰이 `max_len`에서 모두 잘린 예시는 제외한다.
@@ -75,14 +75,19 @@ W0: d x k (고정), A: r x k (Kaiming 초기화), B: d x r (0으로 초기화)
 기본값이 DoRA 논문의 LLaMA3-8B LoRA 설정이라, 옵션 없이 실행하면 논문 설정 그대로 돈다.
 
 ```bash
-# 1) 짧은 동작 확인 (--quick: 학습 2,000개 × 1 epoch, 과제당 테스트 100개, 결과 폴더 이름 끝에 -quick)
-CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft --quick
+# 1) 짧은 동작 확인: 학습 2,000개 × 1 epoch, 과제당 테스트 100개 (수십 분)
+#    --output_dir을 꼭 따로 준다. 빼면 2)와 같은 폴더에 저장된다
+CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft \
+  --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
+  --output_dir outputs/lora-peft-check
 
 # 2) 논문 설정 (LLaMA3-8B LoRA: 평균 80.8). 17만 개 × 3 epoch라 10시간 이상 걸린다
 CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft
 
 # Alpaca로 짧게 확인 (정답률 평가 없음)
-CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft --dataset alpaca --quick
+CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft --dataset alpaca \
+  --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
+  --output_dir outputs/lora-peft-alpaca-check
 ```
 
 기본값은 DoRA 공식 코드(`NVlabs/DoRA`, `commonsense_reasoning/`)의 LLaMA3-8B 설정을 따른다.
@@ -104,7 +109,7 @@ CUDA_VISIBLE_DEVICES=1 python -m lora.train_lora_peft --dataset alpaca --quick
 
 ### 결과 파일
 
-결과는 `outputs/<방법>-<데이터셋>-<대상층>-r<r>/`에 저장된다 (예: `outputs/lora-peft-commonsense-qkvud-r32/`, `--quick`이면 끝에 `-quick`).
+결과는 `outputs/<방법>-<데이터셋>-<대상층>-r<r>/`에 저장된다 (예: `outputs/lora-peft-commonsense-qkvud-r32/`). `--output_dir`로 바꿀 수 있다.
 
 - 어댑터 가중치만: 직접 구현은 `lora_adapter.pt`, PEFT는 `peft_adapter/` (수십~수백 MB)
 - `metrics.json`: 학습 파라미터 수, 학습 전후 eval loss, 학습 시간, 최대 GPU 메모리, 어댑터 크기,

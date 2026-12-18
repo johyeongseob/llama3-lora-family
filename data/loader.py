@@ -70,6 +70,10 @@ def build_loaders(tokenizer, args):
           f"(examples with no loss token after truncation are dropped)")
 
     pad = tokenizer.pad_token_id
-    train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, collate_fn=lambda b: collate(b, pad))
+    # Own random generator for the shuffle: loading the model and initializing the adapter use the
+    # global one by different amounts per method, which would otherwise change the batch order.
+    order = torch.Generator().manual_seed(args.seed)
+    train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, generator=order,
+                              collate_fn=lambda b: collate(b, pad))
     eval_loader = DataLoader(eval_ds, batch_size=args.batch_size, collate_fn=lambda b: collate(b, pad))
     return train_loader, eval_loader

@@ -1,4 +1,4 @@
-"""Sanity checks for lora/lora.py on a tiny random Llama (CPU, no download, a few seconds).
+"""Sanity checks for lora/lora_scratch.py on a tiny random Llama (CPU, no download, a few seconds).
 
     python -m pytest tests/ -q
 """
@@ -12,7 +12,8 @@ import torch
 from transformers import LlamaConfig, LlamaForCausalLM
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lora.lora import LoRALinear, count_parameters, inject_lora, lora_modules, merge_lora  # noqa: E402
+from common import count_parameters  # noqa: E402
+from lora.lora_scratch import LoRALinear, inject_lora, lora_modules, merge_lora  # noqa: E402
 
 
 def tiny_llama():
