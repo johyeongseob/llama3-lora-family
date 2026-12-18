@@ -1,0 +1,9 @@
+# Install PyTorch first for your CUDA version: https://pytorch.org/get-started/locally/
+torch>=2.1
+transformers>=4.40
+datasets
+accelerate
+pytest
+# for QLoRA / DoRA experiments and the PEFT comparison test
+peft
+bitsandbytes
