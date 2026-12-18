@@ -1,9 +1,9 @@
-# Install PyTorch first for your CUDA version: https://pytorch.org/get-started/locally/
+# Install PyTorch first, built for your CUDA version: https://pytorch.org/get-started/locally/
+#   e.g. pip install torch --index-url https://download.pytorch.org/whl/cu128
 torch>=2.1
-transformers>=4.40
+transformers>=4.56   # from_pretrained(dtype=...)
 datasets
 accelerate
 pytest
-# for QLoRA / DoRA experiments and the PEFT comparison test
-peft
-bitsandbytes
+peft>=0.10           # LoRA (and use_dora=True for DoRA)
+bitsandbytes>=0.43   # 4-bit loading for QLoRA
