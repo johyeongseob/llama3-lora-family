@@ -16,7 +16,7 @@ import random
 import time
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer, get_linear_schedule_with_warmup
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, get_linear_schedule_with_warmup
 
 import data
 from data.loader import build_loaders
@@ -115,15 +115,34 @@ def enable_gradient_checkpointing(model, args):
     model.enable_input_require_grads()
 
 
-def load_model(args):
-    """Tokenizer + base model in bf16 on the GPU, ready for an adapter (LoRA scratch / PEFT, DoRA).
+def nf4_config() -> BitsAndBytesConfig:
+    """QLoRA paper setting: base weights stored as 4-bit NormalFloat, the quantization constants
+    quantized again (double quantization), and every matmul done in bf16 after unpacking."""
+    return BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True,
+        bnb_4bit_compute_dtype=torch.bfloat16,
+    )
 
+
+def load_model(args, quantization_config=None):
+    """Tokenizer + base model on the GPU, ready for an adapter (LoRA scratch / PEFT, QLoRA, DoRA).
+
+    quantization_config: None for bf16 weights; nf4_config() for QLoRA (linear layers in 4-bit,
+    the rest - embeddings, norms, lm_head - stays bf16).
     Llama 3 is gated: accept the license on Hugging Face and log in first.
     """
     tokenizer = load_tokenizer(args.model)
     # use_kernels=False: transformers 5 otherwise swaps in Triton kernels downloaded from the Hub
     # (RMSNorm, rotary, ...). Plain PyTorch ops keep every method on the same, reproducible code.
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16, use_kernels=False).to("cuda")
+    if quantization_config is None:
+        model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16, use_kernels=False).to("cuda")
+    else:
+        # a 4-bit model cannot be moved with .to(): it is quantized while being placed on the GPU
+        model = AutoModelForCausalLM.from_pretrained(
+            args.model, dtype=torch.bfloat16, use_kernels=False,
+            quantization_config=quantization_config, device_map={"": torch.cuda.current_device()})
     model.config.use_cache = False  # the cache is only for generation; generate() turns it on
     # generation_config.json sets max_length=4096; with our max_new_tokens every generate() call
     # would log "Both max_new_tokens and max_length seem to have been set". Length comes from max_new_tokens.
@@ -139,10 +158,18 @@ def save_peft_adapter(model, output_dir) -> str:
     return path
 
 
+def num_weights(p) -> int:
+    """Number of weights in a parameter. bitsandbytes stores 4-bit weights packed, two per byte
+    (Params4bit), so numel() of the storage would count only half of them."""
+    if p.__class__.__name__ == "Params4bit":
+        return p.numel() * p.element_size() * 2
+    return p.numel()
+
+
 def count_parameters(model) -> tuple[int, int]:
-    """(trainable, total). For a 4-bit model, total counts packed 4-bit storage, so it looks smaller."""
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    total = sum(p.numel() for p in model.parameters())
+    """(trainable, total), with 4-bit weights counted as weights (same total as the bf16 model)."""
+    trainable = sum(num_weights(p) for p in model.parameters() if p.requires_grad)
+    total = sum(num_weights(p) for p in model.parameters())
     return trainable, total
 
 

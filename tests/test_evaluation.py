@@ -33,6 +33,13 @@ def test_eval_script_puts_adapter_results_next_to_the_adapter():
     assert a.output_dir == os.path.join("outputs", "lora-peft-check", "eval")
 
 
+def test_eval_script_4bit_base_gets_its_own_folder():
+    a = eval_accuracy.parse_args(["--load_in_4bit"])
+    assert a.load_in_4bit and a.output_dir == os.path.join("outputs", "base-nf4-commonsense")
+    a = eval_accuracy.parse_args(["--load_in_4bit", "--adapter", "outputs/qlora-peft-check/peft_adapter"])
+    assert a.output_dir == os.path.join("outputs", "qlora-peft-check", "eval")
+
+
 def test_eval_script_rejects_unknown_task():
     with pytest.raises(SystemExit):
         eval_accuracy.parse_args(["--eval_tasks", "boolQ"])

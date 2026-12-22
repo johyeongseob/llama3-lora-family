@@ -33,6 +33,12 @@ def test_defaults_follow_the_dora_paper_llama3_lora_setting():
     assert a.output_dir == os.path.join("outputs", "lora-peft-commonsense-qkvud-r32")
 
 
+def test_qlora_uses_the_same_defaults_in_its_own_folder():
+    a = common.parse_args("qlora-peft", argv=[])
+    assert (a.r, a.alpha, a.lr, a.epochs) == (32, 64, 3e-4, 3)
+    assert a.output_dir == os.path.join("outputs", "qlora-peft-commonsense-qkvud-r32")
+
+
 def test_method_overrides_and_command_line():
     a = common.parse_args("dora-peft", argv=[], lr=1e-4)
     assert a.lr == 1e-4
