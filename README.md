@@ -4,7 +4,7 @@ LoRA from scratch, QLoRA and DoRA on Llama 3 8B: implementation, memory and accu
 
 - **LoRA**: PEFT 없이 직접 구현 (`lora/lora_scratch.py`)하고, PEFT 결과와 일치하는지 테스트로 검증
 - **QLoRA**: Hugging Face PEFT + bitsandbytes 4bit (`qlora/`, 직접 구현은 나중에)
-- **DoRA**: Hugging Face PEFT `use_dora=True` (`dora/`)
+- **DoRA**: PEFT 없이 직접 구현 (`dora/dora_scratch.py`)한 것과 Hugging Face PEFT `use_dora=True` (`dora/`)
 
 ## 구조
 
@@ -25,10 +25,13 @@ lora/
 qlora/
   train_qlora_peft.py        common.load_model(nf4_config()) → LoraConfig + PEFT → common.run()
 dora/
+  dora_scratch.py            DoRA 직접 구현: DoRALinear (LoRALinear + 크기 벡터 m), inject_dora, save/load
+  train_dora_scratch.py      common.load_model() → inject_dora()       → common.run()
   train_dora_peft.py         common.load_model() → LoraConfig(use_dora=True) + PEFT → common.run()
 tests/
   test_lora.py               작은 랜덤 Llama로 직접 구현 검증 (CPU, 다운로드 없음)
   test_dora.py               작은 랜덤 Llama로 PEFT DoRA가 논문 식과 같은지 검증 (CPU, 다운로드 없음)
+  test_dora_scratch.py       DoRA 직접 구현이 논문 식, PEFT의 출력·gradient와 같은지 검증 (CPU, 다운로드 없음)
   test_data.py               데이터 처리 검증 (CPU, 다운로드 없음)
   test_common.py             common.py 인자와 보조 함수 검증 (방법별 기본값, 출력 폴더)
   test_evaluation.py         평가 과제 이름, 평가 스크립트 인자 검증
@@ -103,6 +106,12 @@ CUDA_VISIBLE_DEVICES=1 python -m dora.train_dora_peft \
   --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
   --output_dir outputs/dora-peft-check
 CUDA_VISIBLE_DEVICES=1 python -m dora.train_dora_peft
+
+# 5) DoRA 직접 구현: 4)와 같은 설정, PEFT 대신 dora/dora_scratch.py
+CUDA_VISIBLE_DEVICES=1 python -m dora.train_dora_scratch \
+  --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
+  --output_dir outputs/dora-scratch-check
+CUDA_VISIBLE_DEVICES=1 python -m dora.train_dora_scratch
 ```
 
 ### 훈련 조건 (본 실험, 기본값)

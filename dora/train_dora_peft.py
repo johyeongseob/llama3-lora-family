@@ -13,8 +13,9 @@ What is specific to this method (everything else is the same as lora/train_lora_
        ||V'|| is treated as a constant in backward (paper section 4.3), and dropout is applied
        to the input of everything DoRA adds on top of W0 x
     3. init_magnitude(): m recomputed in fp32 (see below)
-Each forward builds V' and its norm for every target layer, and with dropout runs W0 a second
-time in fp32, so a step is clearly slower than LoRA.
+    4. use_fast_layers(): the same DoRA formula with three slow steps of PEFT made cheaper (see below)
+Each step still builds V' and its norm for every target layer, and with dropout runs W0 a
+second time, so a step is slower than LoRA.
 
 Run from the repository root:
     # DoRA paper setting (commonsense, LLaMA3-8B DoRA: average 85.2)
@@ -27,8 +28,62 @@ Run from the repository root:
 
 import torch
 from peft import LoraConfig, get_peft_model
+from peft.tuners.lora.dora import DoraLinearLayer
 
 import common
+
+
+class FastDoraLinearLayer(DoraLinearLayer):
+    """PEFT's DoRA layer with three steps made cheaper. The formula and the parameters are unchanged.
+
+    1. B A is one matrix product. PEFT pushes an identity matrix (in_features x in_features) through
+       A and B instead, which is only needed for FSDP.
+    2. With dropout, W0 is multiplied a second time, with dropout(x). PEFT does that in fp32; here it
+       runs in the base model's dtype (bf16), like the first W0 x. Only the rounding differs.
+    3. ||V'|| is computed once and reused until A or B changes. PEFT recomputes it in every forward:
+       twice per training step (gradient checkpointing) and for every generated token.
+    V', its norm, A, B and m stay in fp32.
+    """
+
+    _norm_key = None  # which W0, A, B the stored norm belongs to
+    _norm = None
+
+    @torch.no_grad()  # ||V'|| is a constant in backward
+    def current_norm(self, base_layer, lora_A, lora_B, scaling):
+        # PyTorch raises _version at every in-place change (optimizer step, loading an adapter)
+        weights = (base_layer.weight, lora_A.weight, lora_B.weight)
+        key = (scaling, *((id(w), w._version) for w in weights))
+        if key != self._norm_key:
+            self._norm = self.get_weight_norm(
+                weight=base_layer.weight.float(), lora_weight=self.get_lora_weight(lora_A, lora_B), scaling=scaling)
+            self._norm_key = key
+        return self._norm
+
+    def get_lora_weight(self, lora_A, lora_B, adapter_name=None):
+        return lora_B.weight @ lora_A.weight
+
+    def forward(self, x, *, lora_A, lora_B, scaling, base_layer, base_result=None, adapter_name="default"):
+        """What DoRA adds on top of W0 x (same as PEFT's forward, apart from the steps above)."""
+        s = self.weight / self.current_norm(base_layer, lora_A, lora_B, scaling)  # m / ||V'||
+        if base_result is None:  # training with dropout; otherwise PEFT passes the W0 x it already has
+            base_result = base_layer(x.to(base_layer.weight.dtype))
+        if base_layer.bias is not None:
+            base_result = base_result - base_layer.bias
+        return (s - 1) * base_result + s * lora_B(lora_A(x)) * scaling
+
+
+def use_fast_layers(model) -> int:
+    """Switch every DoRA layer of the model to FastDoraLinearLayer; returns how many.
+
+    Only the class of the existing layers changes, so parameters and the saved adapter stay the same
+    as PEFT's. For bf16 / fp32 base weights, not 4-bit.
+    """
+    count = 0
+    for module in model.modules():
+        if type(module) is DoraLinearLayer:
+            module.__class__ = FastDoraLinearLayer
+            count += 1
+    return count
 
 
 @torch.no_grad()
@@ -65,7 +120,7 @@ def main():
         task_type="CAUSAL_LM",
     )
     model = get_peft_model(model, config)
-    print(f"DoRA layers: {init_magnitude(model)}")
+    print(f"DoRA layers: {init_magnitude(model)} (fast: {use_fast_layers(model)})")
     model.print_trainable_parameters()
 
     # 3. Train, measure, save

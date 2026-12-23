@@ -1,1 +1,1 @@
-"""DoRA: weight-decomposed LoRA (magnitude + direction). Training script with PEFT."""
+"""DoRA: from-scratch implementation (dora_scratch.py) and training scripts (scratch / PEFT)."""
