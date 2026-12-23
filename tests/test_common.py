@@ -39,9 +39,15 @@ def test_qlora_uses_the_same_defaults_in_its_own_folder():
     assert a.output_dir == os.path.join("outputs", "qlora-peft-commonsense-qkvud-r32")
 
 
-def test_method_overrides_and_command_line():
-    a = common.parse_args("dora-peft", argv=[], lr=1e-4)
-    assert a.lr == 1e-4
+def test_dora_differs_from_lora_only_in_lr_and_folder():
+    lora = vars(common.parse_args("lora-peft", argv=[]))
+    dora = vars(common.parse_args("dora-peft", argv=[], lr=1e-4))
+    assert {k for k in lora if lora[k] != dora[k]} == {"lr", "output_dir"}
+    assert dora["lr"] == 1e-4
+    assert dora["output_dir"] == os.path.join("outputs", "dora-peft-commonsense-qkvud-r32")
+
+
+def test_command_line_overrides():
     a = common.parse_args("lora-peft", argv=["--no-train_on_inputs", "--max_len", "512"])
     assert a.train_on_inputs is False and a.max_len == 512
 

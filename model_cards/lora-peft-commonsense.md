@@ -43,6 +43,7 @@ or always pick the first option; this is not a standard zero-shot (log-likelihoo
 |---|---|
 | Data | `commonsense_170k.json` from [LLM-Adapters](https://github.com/AGI-Edgerunners/LLM-Adapters): training sets of BoolQ, PIQA, SIQA, HellaSwag, WinoGrande, ARC-e, ARC-c, OBQA; 170,300 for training, 120 held out for eval loss (shuffled, seed 42) |
 | LoRA | q, k, v, up, down projections; r 32, alpha 64, dropout 0.05; 56.6M trainable params (0.70%) |
+| Adapter size | 227 MB (`adapter_model.safetensors`, 56.6M params in fp32); the base model is downloaded separately |
 | Optimization | AdamW, lr 3e-4, weight decay 0, warmup 100 steps then linear decay, grad clip 1.0 |
 | Schedule | 3 epochs, batch 16, max length 256 tokens, loss on prompt and response (31,932 steps) |
 | Precision | base model bf16 (frozen), adapter fp32, gradient checkpointing |

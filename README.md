@@ -4,7 +4,7 @@ LoRA from scratch, QLoRA and DoRA on Llama 3 8B: implementation, memory and accu
 
 - **LoRA**: PEFT 없이 직접 구현 (`lora/lora_scratch.py`)하고, PEFT 결과와 일치하는지 테스트로 검증
 - **QLoRA**: Hugging Face PEFT + bitsandbytes 4bit (`qlora/`, 직접 구현은 나중에)
-- **DoRA**: Hugging Face PEFT 사용 (예정, `dora/`)
+- **DoRA**: Hugging Face PEFT `use_dora=True` (`dora/`)
 
 ## 구조
 
@@ -24,9 +24,11 @@ lora/
   train_lora_peft.py         common.load_model() → LoraConfig + PEFT   → common.run()
 qlora/
   train_qlora_peft.py        common.load_model(nf4_config()) → LoraConfig + PEFT → common.run()
-dora/                        (예정)
+dora/
+  train_dora_peft.py         common.load_model() → LoraConfig(use_dora=True) + PEFT → common.run()
 tests/
   test_lora.py               작은 랜덤 Llama로 직접 구현 검증 (CPU, 다운로드 없음)
+  test_dora.py               작은 랜덤 Llama로 PEFT DoRA가 논문 식과 같은지 검증 (CPU, 다운로드 없음)
   test_data.py               데이터 처리 검증 (CPU, 다운로드 없음)
   test_common.py             common.py 인자와 보조 함수 검증 (방법별 기본값, 출력 폴더)
   test_evaluation.py         평가 과제 이름, 평가 스크립트 인자 검증
@@ -95,6 +97,12 @@ CUDA_VISIBLE_DEVICES=1 python -m qlora.train_qlora_peft \
   --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
   --output_dir outputs/qlora-peft-check
 CUDA_VISIBLE_DEVICES=1 python -m qlora.train_qlora_peft
+
+# 4) DoRA: 논문의 LLaMA3-8B DoRA 설정 (평균 85.2). 짧은 확인 먼저, 그다음 본 실험
+CUDA_VISIBLE_DEVICES=1 python -m dora.train_dora_peft \
+  --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
+  --output_dir outputs/dora-peft-check
+CUDA_VISIBLE_DEVICES=1 python -m dora.train_dora_peft
 ```
 
 ### 훈련 조건 (본 실험, 기본값)
@@ -140,6 +148,26 @@ CUDA_VISIBLE_DEVICES=1 python -m qlora.train_qlora_peft
 
 `prepare_model_for_kbit_training()`은 쓰지 않는다. norm, 임베딩, lm_head까지 fp32로 올려서
 4bit 말고도 LoRA와 달라지는 부분이 생기기 때문이다.
+
+### DoRA가 LoRA와 다른 점 (`dora/train_dora_peft.py`)
+
+```
+V' = W0 + (alpha / r) * B A
+h  = m * V' / ||V'|| x        m: 출력마다 하나씩 있는 크기 벡터, ||W0||로 초기화
+```
+
+| 항목 | LoRA | DoRA |
+|---|---|---|
+| 학습하는 것 | A, B | A, B (방향) + m (크기) |
+| 학습 파라미터 | 56.6M | 57.4M (m이 0.8M) |
+| lr | 3e-4 | 1e-4 (DoRA 공식 스크립트 `llama3_8B_DoRA.sh`) |
+| 계산 | W0 x + LoRA | 매번 V'의 norm을 다시 구하고, dropout 때문에 W0 계산을 한 번 더 함 (그만큼 느림) |
+| 데이터, epoch, 배치, r, alpha, dropout, 대상 층 | | 모두 LoRA와 같음 |
+
+- PEFT의 계산은 공식 코드의 기본값(`dora_simple=True`)과 같다: 역전파에서 ||V'||를 상수로 본다 (논문 4.3절)
+- PEFT는 m의 초기값을 기본 모델의 정밀도(bf16)로 구해서 최대 약 0.4% 어긋난다.
+  `init_magnitude()`로 fp32에서 다시 구해, 학습이 원래 모델과 같은 상태에서 시작하게 한다
+- 위의 "DoRA 코드 / 이 저장소 기본값" 표에 있는 차이(bf16, 마지막 어댑터, greedy 평가 등)는 DoRA 실험에도 그대로 적용된다
 
 ### 파인튜닝 없이 평가 (`evaluation/eval_accuracy.py`)
 
