@@ -3,7 +3,7 @@
 LoRA from scratch, QLoRA and DoRA on Llama 3 8B: implementation, memory and accuracy comparison.
 
 - **LoRA**: PEFT 없이 직접 구현 (`lora/lora_scratch.py`)하고, PEFT 결과와 일치하는지 테스트로 검증
-- **QLoRA**: Hugging Face PEFT + bitsandbytes 4bit (`qlora/`, 직접 구현은 나중에)
+- **QLoRA**: PEFT와 bitsandbytes 없이 직접 구현 (`qlora/qlora_scratch.py`)한 것과 Hugging Face PEFT + bitsandbytes 4bit (`qlora/`)
 - **DoRA**: PEFT 없이 직접 구현 (`dora/dora_scratch.py`)한 것과 Hugging Face PEFT `use_dora=True` (`dora/`)
 
 ## 구조
@@ -23,6 +23,8 @@ lora/
   train_lora_scratch.py      common.load_model() → inject_lora()       → common.run()
   train_lora_peft.py         common.load_model() → LoraConfig + PEFT   → common.run()
 qlora/
+  qlora_scratch.py           QLoRA 직접 구현: NF4 양자화, 이중 양자화, NF4Linear, quantize_model
+  train_qlora_scratch.py     common.load_model() → quantize_model() → inject_lora() → common.run()
   train_qlora_peft.py        common.load_model(nf4_config()) → LoraConfig + PEFT → common.run()
 dora/
   dora_scratch.py            DoRA 직접 구현: DoRALinear (LoRALinear + 크기 벡터 m), inject_dora, save/load
@@ -32,6 +34,7 @@ tests/
   test_lora.py               작은 랜덤 Llama로 직접 구현 검증 (CPU, 다운로드 없음)
   test_dora.py               작은 랜덤 Llama로 PEFT DoRA가 논문 식과 같은지 검증 (CPU, 다운로드 없음)
   test_dora_scratch.py       DoRA 직접 구현이 논문 식, PEFT의 출력·gradient와 같은지 검증 (CPU, 다운로드 없음)
+  test_qlora_scratch.py      QLoRA 직접 구현이 논문의 NF4 값, bitsandbytes의 4bit 가중치와 같은지 검증 (다운로드 없음)
   test_data.py               데이터 처리 검증 (CPU, 다운로드 없음)
   test_common.py             common.py 인자와 보조 함수 검증 (방법별 기본값, 출력 폴더)
   test_evaluation.py         평가 과제 이름, 평가 스크립트 인자 검증
@@ -112,6 +115,12 @@ CUDA_VISIBLE_DEVICES=1 python -m dora.train_dora_scratch \
   --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
   --output_dir outputs/dora-scratch-check
 CUDA_VISIBLE_DEVICES=1 python -m dora.train_dora_scratch
+
+# 6) QLoRA 직접 구현: 3)과 같은 설정, PEFT와 bitsandbytes 대신 qlora/qlora_scratch.py
+CUDA_VISIBLE_DEVICES=1 python -m qlora.train_qlora_scratch \
+  --num_train 2000 --epochs 1 --warmup_steps 10 --eval_limit 100 --save_every 0 \
+  --output_dir outputs/qlora-scratch-check
+CUDA_VISIBLE_DEVICES=1 python -m qlora.train_qlora_scratch
 ```
 
 ### 훈련 조건 (본 실험, 기본값)

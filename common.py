@@ -159,9 +159,9 @@ def save_peft_adapter(model, output_dir) -> str:
 
 
 def num_weights(p) -> int:
-    """Number of weights in a parameter. bitsandbytes stores 4-bit weights packed, two per byte
-    (Params4bit), so numel() of the storage would count only half of them."""
-    if p.__class__.__name__ == "Params4bit":
+    """Number of weights in a parameter. 4-bit weights are stored packed, two per byte (bitsandbytes:
+    Params4bit; qlora/qlora_scratch.py: uint8), so numel() of the storage would count only half of them."""
+    if p.__class__.__name__ == "Params4bit" or p.dtype == torch.uint8:
         return p.numel() * p.element_size() * 2
     return p.numel()
 
