@@ -2,18 +2,19 @@
 
 LoRA, QLoRA and DoRA on Llama 3 8B, each implemented from scratch and with Hugging Face PEFT: implementation, memory and accuracy comparison.
 
-| Method | From scratch (no PEFT or bitsandbytes) | With Hugging Face PEFT |
-|---|---|---|
-| **LoRA** | [`lora/lora_scratch.py`](lora/lora_scratch.py) | [`lora/train_lora_peft.py`](lora/train_lora_peft.py) |
-| **QLoRA** | [`qlora/qlora_scratch.py`](qlora/qlora_scratch.py) | [`qlora/train_qlora_peft.py`](qlora/train_qlora_peft.py) (+ bitsandbytes 4-bit) |
-| **DoRA** | [`dora/dora_scratch.py`](dora/dora_scratch.py) | [`dora/train_dora_peft.py`](dora/train_dora_peft.py) (`use_dora=True`) |
+| Method | Implementation (from scratch) | Train: from scratch | Train: Hugging Face PEFT |
+|---|---|---|---|
+| **LoRA** | [`lora_scratch.py`](lora/lora_scratch.py) | [`train_lora_scratch.py`](lora/train_lora_scratch.py) | [`train_lora_peft.py`](lora/train_lora_peft.py) |
+| **QLoRA** | [`qlora_scratch.py`](qlora/qlora_scratch.py) | [`train_qlora_scratch.py`](qlora/train_qlora_scratch.py) | [`train_qlora_peft.py`](qlora/train_qlora_peft.py) |
+| **DoRA** | [`dora_scratch.py`](dora/dora_scratch.py) | [`train_dora_scratch.py`](dora/train_dora_scratch.py) | [`train_dora_peft.py`](dora/train_dora_peft.py) |
+
+The from-scratch versions use neither PEFT nor bitsandbytes. The PEFT versions use bitsandbytes 4-bit for QLoRA and `use_dora=True` for DoRA.
 
 Tests check that the from-scratch versions match PEFT, bitsandbytes and the papers' equations (`tests/`).
 
 ## Structure
 
 ```
-common.py      Shared by all methods: arguments, model loading, training loop, measurement, saving
 data/          Dataset: prompts, tokenization, train/eval split, answer extraction
 evaluation/    Eval loss, text generation, accuracy per task
 lora/          LoRA: from-scratch implementation, training scripts (from scratch, PEFT)
@@ -21,9 +22,11 @@ qlora/         QLoRA: from-scratch implementation, training scripts (from scratc
 dora/          DoRA: from-scratch implementation, training scripts (from scratch, PEFT)
 tests/         Checks against the papers' equations, PEFT and bitsandbytes
 docs/          Setup, training settings, notes on the results
+assets/        Charts used in the README and docs
 model_cards/   Hugging Face model cards
 results/       Main experiment results: metrics, samples, and the prediction for every test question
 outputs/       Created by training runs (not committed to git)
+common.py      Shared by all methods: arguments, model loading, training loop, measurement, saving
 ```
 
 All methods share the same data, training loop and evaluation code. Only the model loading, the adapter
@@ -37,7 +40,11 @@ and the learning rate (DoRA: 1e-4, as in the paper) differ.
 
 ## Results
 
+![Average accuracy against peak training memory and training time for LoRA, QLoRA and DoRA](assets/cost_vs_accuracy.png)
+
 ### Commonsense (LLaMA3-8B, accuracy %)
+
+![Accuracy on the 8 commonsense tasks for the original model, LoRA, QLoRA and DoRA](assets/accuracy_by_task.png)
 
 | Method | r | BoolQ | PIQA | SIQA | HellaSwag | WinoGrande | ARC-e | ARC-c | OBQA | Average |
 |---|---|---|---|---|---|---|---|---|---|---|

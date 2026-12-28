@@ -7,6 +7,10 @@ The result tables are in the [README](../README.md#results). The raw results are
 All numbers are measured on the full test sets (22,419 questions). The rows from this repo use the same prompts, greedy generation and the same scoring.
 For all three methods, the from-scratch average is within 0.6 percentage points of PEFT, i.e. on the same level. Each method was trained only once, so differences this small do not show that one is better.
 
+The training loss tells the same story: averaged over every 500 steps, the from-scratch and PEFT curves are at most 0.0013 apart.
+
+![Training loss of the from-scratch and PEFT versions of LoRA, QLoRA and DoRA](../assets/loss_scratch_vs_peft.png)
+
 \* The original model row is for reference only and is not in the paper. The original model never learned the answer format, so it often
 gives an empty answer (WinoGrande 69%, PIQA 18%, OBQA 23%) or always picks the first choice (HellaSwag `ending1` 99%,
 SIQA `answer1` 96%). These numbers are not the standard zero-shot scores that compare the probability of each choice.
