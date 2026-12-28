@@ -1,0 +1,28 @@
+{
+  "method": "base model (no fine-tuning)",
+  "model": "meta-llama/Meta-Llama-3-8B",
+  "dataset": "commonsense",
+  "accuracy": {
+    "boolq": 52.90519877675841,
+    "piqa": 51.142546245919476,
+    "social_i_qa": 36.07983623336745,
+    "hellaswag": 26.110336586337382,
+    "winogrande": 15.864246250986582,
+    "ARC-Easy": 53.78787878787879,
+    "ARC-Challenge": 43.003412969283275,
+    "openbookqa": 31.0,
+    "avg": 38.73668198131642
+  },
+  "args": {
+    "model": "meta-llama/Meta-Llama-3-8B",
+    "dataset": "commonsense",
+    "adapter": null,
+    "eval_tasks": "all",
+    "eval_limit": 0,
+    "eval_batch_size": 16,
+    "eval_max_new_tokens": 32,
+    "seed": 42,
+    "output_dir": "outputs/base-commonsense",
+    "no_grad_ckpt": true
+  }
+}

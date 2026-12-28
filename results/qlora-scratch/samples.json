@@ -1,0 +1,22 @@
+{
+  "before": [
+    {
+      "instruction": "Please answer the following question with true or false, question: is the sun a star?\n\nAnswer format: true/false",
+      "response": "true\n"
+    },
+    {
+      "instruction": "Please choose the correct solution to the question: How do I keep bread fresh?\n\nSolution1: Store it in a sealed bag.\n\nSolution2: Leave it open on the counter.\n\nAnswer format: solution1/solution2",
+      "response": "solution1\n\n### Explanation:\nThe correct solution is to store it in a sealed bag."
+    }
+  ],
+  "after": [
+    {
+      "instruction": "Please answer the following question with true or false, question: is the sun a star?\n\nAnswer format: true/false",
+      "response": "the correct answer is true"
+    },
+    {
+      "instruction": "Please choose the correct solution to the question: How do I keep bread fresh?\n\nSolution1: Store it in a sealed bag.\n\nSolution2: Leave it open on the counter.\n\nAnswer format: solution1/solution2",
+      "response": "the correct answer is solution1"
+    }
+  ]
+}
