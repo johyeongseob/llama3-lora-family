@@ -21,7 +21,16 @@ Measured on one L40S 48GB over 31,932 steps. Accuracy evaluation time (about 14-
 
 - The DoRA (PEFT) training time was measured with the fast layers in `train_dora_peft.py` (`use_fast_layers()`). The equations are the same as PEFT's; only duplicate computation was removed
 - The from-scratch QLoRA trains about 23% slower than PEFT. This is probably because it dequantizes the 4-bit weights with basic PyTorch operations instead of bitsandbytes' dedicated CUDA code (time per operation was not measured)
-- Peak memory (PyTorch): the maximum memory actually allocated to tensors during training (`peak_memory_gb` in `metrics.json`, 1GB = 2^30 bytes)
+- Peak memory: the maximum memory actually allocated to tensors during training (`peak_memory_gb` in `metrics.json`, 1GB = 2^30 bytes)
 - VRAM (nvidia-smi): the GPU usage shown by `nvidia-smi` during training. It is higher than the value above because it includes
   PyTorch's reserved cache and CUDA's own usage. Use this value to judge how much memory another GPU needs for the same training
   (the from-scratch QLoRA value, 15,055MiB, is from a short check run with the same settings; it was not recorded during the main run)
+
+| Method | VRAM (nvidia-smi) |
+|---|---|
+| LoRA (PEFT) | 23.9GB (24,511MiB) |
+| QLoRA (PEFT) | 14.3GB (14,669MiB) |
+| DoRA (PEFT) | 24.3GB (24,875MiB) |
+| LoRA (from scratch) | 24.1GB (24,657MiB) |
+| QLoRA (from scratch) | 14.7GB (15,055MiB) |
+| DoRA (from scratch) | 24.5GB (25,083MiB) |

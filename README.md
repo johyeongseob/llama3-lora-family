@@ -24,7 +24,7 @@ To run it yourself, see [Setup and running](docs/setup.md) and [Training setup](
 
 ![Accuracy on the 8 commonsense tasks for the original model, LoRA, QLoRA and DoRA](assets/accuracy_by_task.png)
 
-| Method | BoolQ | PIQA | SIQA | HellaSwag | WinoGrande | ARC-e | ARC-c | OBQA | Average |
+| Method | BoolQ | PIQA | SIQA | HellaS. | WinoG. | ARC-e | ARC-c | OBQA | Average |
 |---|---|---|---|---|---|---|---|---|---|
 | Original model (no fine-tuning, this repo)* | 52.9 | 51.1 | 36.1 | 26.1 | 15.9 | 53.8 | 43.0 | 31.0 | 38.7 |
 | LoRA (DoRA paper) | 70.8 | 85.2 | 79.9 | 91.7 | 84.3 | 84.2 | 71.2 | 79.0 | 80.8 |
@@ -36,18 +36,22 @@ To run it yourself, see [Setup and running](docs/setup.md) and [Training setup](
 | QLoRA (from scratch, this repo) | 70.0 | 85.9 | 79.3 | 91.4 | 83.4 | 84.0 | 70.5 | 81.8 | 80.8 |
 | DoRA (from scratch, this repo) | 76.0 | 89.1 | 80.4 | 95.4 | 85.8 | 91.0 | 80.1 | 86.6 | 85.6 |
 
-| Method | Training time | Peak memory (PyTorch) | VRAM (nvidia-smi) | Adapter | Trainable parameters | Eval loss (before → after) |
-|---|---|---|---|---|---|---|
-| LoRA (PEFT) | 16.5 h (59,335 s) | 22.6GB | 23.9GB (24,511MiB) | 216MB | 56.6M (0.70%) | 2.99 → 1.05 |
-| QLoRA (PEFT) | 17.0 h (61,065 s) | 12.9GB | 14.3GB (14,669MiB) | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
-| DoRA (PEFT) | 28.0 h (100,759 s) | 22.6GB | 24.3GB (24,875MiB) | 219MB | 57.4M (0.71%) | 2.99 → 1.04 |
-| LoRA (from scratch) | 15.2 h (54,702 s) | 22.6GB | 24.1GB (24,657MiB) | 216MB | 56.6M (0.70%) | 2.99 → 1.06 |
-| QLoRA (from scratch) | 20.8 h (75,038 s) | 12.9GB | 14.7GB (15,055MiB) | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
-| DoRA (from scratch) | 28.0 h (100,693 s) | 22.6GB | 24.5GB (25,083MiB) | 219MB | 57.4M (0.71%) | 2.99 → 1.03 |
+<sub>HellaS.: HellaSwag, WinoG.: WinoGrande, SIQA: Social IQa, ARC-e / ARC-c: ARC-Easy / ARC-Challenge, OBQA: OpenBookQA</sub>
 
-- The rows from this repo are measured on the full test sets (22,419 questions) with the same prompts and scoring. Each method was trained only once, so small differences do not show that one is better.
-- \* The original model never learned the answer format, so its row is for reference only.
-- Time and memory are for one L40S 48GB. How everything was measured: [docs/results.md](docs/results.md)
+\* The original model never learned the answer format, so its row is for reference only.
+
+The rows from this repo are measured on the full test sets (22,419 questions) with the same prompts and scoring. Each method was trained only once, so small differences do not show that one is better.
+
+| Method | Training time | Peak memory | Adapter | Trainable parameters | Eval loss (before → after) |
+|---|---|---|---|---|---|
+| LoRA (PEFT) | 16.5 h (59,335 s) | 22.6GB | 216MB | 56.6M (0.70%) | 2.99 → 1.05 |
+| QLoRA (PEFT) | 17.0 h (61,065 s) | 12.9GB | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
+| DoRA (PEFT) | 28.0 h (100,759 s) | 22.6GB | 219MB | 57.4M (0.71%) | 2.99 → 1.04 |
+| LoRA (from scratch) | 15.2 h (54,702 s) | 22.6GB | 216MB | 56.6M (0.70%) | 2.99 → 1.06 |
+| QLoRA (from scratch) | 20.8 h (75,038 s) | 12.9GB | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
+| DoRA (from scratch) | 28.0 h (100,693 s) | 22.6GB | 219MB | 57.4M (0.71%) | 2.99 → 1.03 |
+
+Time and memory are for one L40S 48GB. How everything was measured: [docs/results.md](docs/results.md)
 
 ## Trained adapters
 
