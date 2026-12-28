@@ -26,21 +26,21 @@ To run it yourself, see [Setup and running](docs/setup.md) and [Training setup](
 
 | Method | BoolQ | PIQA | SIQA | HellaS. | WinoG. | ARC-e | ARC-c | OBQA | Average |
 |---|---|---|---|---|---|---|---|---|---|
-| Original model (no fine-tuning, this repo)* | 52.9 | 51.1 | 36.1 | 26.1 | 15.9 | 53.8 | 43.0 | 31.0 | 38.7 |
+| Original model* | 52.9 | 51.1 | 36.1 | 26.1 | 15.9 | 53.8 | 43.0 | 31.0 | 38.7 |
 | LoRA (DoRA paper) | 70.8 | 85.2 | 79.9 | 91.7 | 84.3 | 84.2 | 71.2 | 79.0 | 80.8 |
 | DoRA (DoRA paper) | 74.6 | 89.3 | 79.9 | 95.5 | 85.6 | 90.5 | 80.4 | 85.8 | 85.2 |
-| LoRA (PEFT, this repo) | 71.3 | 85.6 | 79.9 | 91.8 | 83.1 | 83.9 | 71.4 | 82.6 | 81.2 |
-| QLoRA (PEFT, this repo) | 70.6 | 83.9 | 78.8 | 91.9 | 82.2 | 83.8 | 71.8 | 81.4 | 80.5 |
-| DoRA (PEFT, this repo) | 73.9 | 89.7 | 79.2 | 95.3 | 85.9 | 89.8 | 79.9 | 86.0 | 85.0 |
-| LoRA (from scratch, this repo) | 71.5 | 86.7 | 79.2 | 92.1 | 81.5 | 85.2 | 72.4 | 81.6 | 81.3 |
-| QLoRA (from scratch, this repo) | 70.0 | 85.9 | 79.3 | 91.4 | 83.4 | 84.0 | 70.5 | 81.8 | 80.8 |
-| DoRA (from scratch, this repo) | 76.0 | 89.1 | 80.4 | 95.4 | 85.8 | 91.0 | 80.1 | 86.6 | 85.6 |
+| LoRA (PEFT) | 71.3 | 85.6 | 79.9 | 91.8 | 83.1 | 83.9 | 71.4 | 82.6 | 81.2 |
+| QLoRA (PEFT) | 70.6 | 83.9 | 78.8 | 91.9 | 82.2 | 83.8 | 71.8 | 81.4 | 80.5 |
+| DoRA (PEFT) | 73.9 | 89.7 | 79.2 | 95.3 | 85.9 | 89.8 | 79.9 | 86.0 | 85.0 |
+| LoRA (from scratch) | 71.5 | 86.7 | 79.2 | 92.1 | 81.5 | 85.2 | 72.4 | 81.6 | 81.3 |
+| QLoRA (from scratch) | 70.0 | 85.9 | 79.3 | 91.4 | 83.4 | 84.0 | 70.5 | 81.8 | 80.8 |
+| DoRA (from scratch) | 76.0 | 89.1 | 80.4 | 95.4 | 85.8 | 91.0 | 80.1 | 86.6 | 85.6 |
 
 <sub>HellaS.: HellaSwag, WinoG.: WinoGrande, SIQA: Social IQa, ARC-e / ARC-c: ARC-Easy / ARC-Challenge, OBQA: OpenBookQA</sub>
 
-\* The original model never learned the answer format, so its row is for reference only.
+\* Llama 3 8B without fine-tuning. It never learned the answer format, so its row is for reference only.
 
-The rows from this repo are measured on the full test sets (22,419 questions) with the same prompts and scoring. Each method was trained only once, so small differences do not show that one is better.
+All rows except the two from the DoRA paper are measured on the full test sets (22,419 questions) with the same prompts and scoring. Each method was trained only once, so small differences do not show that one is better.
 
 | Method | Training time | Peak memory | Eval loss (before → after) |
 |---|---|---|---|
