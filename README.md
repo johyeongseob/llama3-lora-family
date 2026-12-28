@@ -12,31 +12,9 @@ The from-scratch versions use neither PEFT nor bitsandbytes. The PEFT versions u
 
 Tests check that the from-scratch versions match PEFT, bitsandbytes and the papers' equations (`tests/`).
 
-## Structure
+All methods share the same data, training loop and evaluation code; only the model loading, the adapter and the learning rate (DoRA: 1e-4, as in the paper) differ.
 
-```
-data/          Dataset: prompts, tokenization, train/eval split, answer extraction
-evaluation/    Eval loss, text generation, accuracy per task
-lora/          LoRA: from-scratch implementation, training scripts (from scratch, PEFT)
-qlora/         QLoRA: from-scratch implementation, training scripts (from scratch, PEFT)
-dora/          DoRA: from-scratch implementation, training scripts (from scratch, PEFT)
-tests/         Checks against the papers' equations, PEFT and bitsandbytes
-docs/          Setup, training settings, notes on the results
-assets/        Charts used in the README and docs
-model_cards/   Hugging Face model cards
-results/       Main experiment results: metrics, samples, and the prediction for every test question
-outputs/       Created by training runs (not committed to git)
-common.py      Shared by all methods: arguments, model loading, training loop, measurement, saving
-```
-
-All methods share the same data, training loop and evaluation code. Only the model loading, the adapter
-and the learning rate (DoRA: 1e-4, as in the paper) differ.
-
-## Documentation
-
-- [Setup and running](docs/setup.md): installation, training commands, evaluation, output files
-- [Training setup](docs/training.md): dataset, hyperparameters, how LoRA, QLoRA and DoRA work
-- [Notes on the results](docs/results.md): how accuracy, training time and memory were measured
+To run it yourself, see [Setup and running](docs/setup.md) and [Training setup](docs/training.md).
 
 ## Results
 
@@ -64,7 +42,7 @@ and the learning rate (DoRA: 1e-4, as in the paper) differ.
 | QLoRA (PEFT) | 17.0 h (61,065 s) | 12.9GB | 14.3GB (14,669MiB) | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
 | DoRA (PEFT) | 28.0 h (100,759 s) | 22.6GB | 24.3GB (24,875MiB) | 219MB | 57.4M (0.71%) | 2.99 → 1.04 |
 | LoRA (from scratch) | 15.2 h (54,702 s) | 22.6GB | 24.1GB (24,657MiB) | 216MB | 56.6M (0.70%) | 2.99 → 1.06 |
-| QLoRA (from scratch) | 20.8 h (75,038 s) | 12.9GB | - | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
+| QLoRA (from scratch) | 20.8 h (75,038 s) | 12.9GB | 14.7GB (15,055MiB) | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
 | DoRA (from scratch) | 28.0 h (100,693 s) | 22.6GB | 24.5GB (25,083MiB) | 219MB | 57.4M (0.71%) | 2.99 → 1.03 |
 
 - The rows from this repo are measured on the full test sets (22,419 questions) with the same prompts and scoring. Each method was trained only once, so small differences do not show that one is better.
@@ -87,3 +65,7 @@ The adapter weights are on Hugging Face. They need the base model `meta-llama/Me
 - Hu et al., 2021. LoRA: Low-Rank Adaptation of Large Language Models
 - Dettmers et al., 2023. QLoRA: Efficient Finetuning of Quantized LLMs
 - Liu et al., 2024. DoRA: Weight-Decomposed Low-Rank Adaptation
+
+## License
+
+The code is released under the [Apache License 2.0](LICENSE). The adapter weights on Hugging Face follow the Meta Llama 3 Community License.

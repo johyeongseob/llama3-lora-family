@@ -24,4 +24,4 @@ Measured on one L40S 48GB over 31,932 steps. Accuracy evaluation time (about 14-
 - Peak memory (PyTorch): the maximum memory actually allocated to tensors during training (`peak_memory_gb` in `metrics.json`, 1GB = 2^30 bytes)
 - VRAM (nvidia-smi): the GPU usage shown by `nvidia-smi` during training. It is higher than the value above because it includes
   PyTorch's reserved cache and CUDA's own usage. Use this value to judge how much memory another GPU needs for the same training
-  (it was not recorded for the from-scratch QLoRA main run; a short check run used 15,055MiB)
+  (the from-scratch QLoRA value, 15,055MiB, is from a short check run with the same settings; it was not recorded during the main run)
