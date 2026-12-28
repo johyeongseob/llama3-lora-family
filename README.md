@@ -42,14 +42,16 @@ To run it yourself, see [Setup and running](docs/setup.md) and [Training setup](
 
 The rows from this repo are measured on the full test sets (22,419 questions) with the same prompts and scoring. Each method was trained only once, so small differences do not show that one is better.
 
-| Method | Training time | Peak memory | Adapter | Trainable parameters | Eval loss (before → after) |
-|---|---|---|---|---|---|
-| LoRA (PEFT) | 16.5 h (59,335 s) | 22.6GB | 216MB | 56.6M (0.70%) | 2.99 → 1.05 |
-| QLoRA (PEFT) | 17.0 h (61,065 s) | 12.9GB | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
-| DoRA (PEFT) | 28.0 h (100,759 s) | 22.6GB | 219MB | 57.4M (0.71%) | 2.99 → 1.04 |
-| LoRA (from scratch) | 15.2 h (54,702 s) | 22.6GB | 216MB | 56.6M (0.70%) | 2.99 → 1.06 |
-| QLoRA (from scratch) | 20.8 h (75,038 s) | 12.9GB | 216MB | 56.6M (0.70%) | 3.05 → 1.07 |
-| DoRA (from scratch) | 28.0 h (100,693 s) | 22.6GB | 219MB | 57.4M (0.71%) | 2.99 → 1.03 |
+| Method | Training time | Peak memory | Eval loss (before → after) |
+|---|---|---|---|
+| LoRA (PEFT) | 16.5 h (59,335 s) | 22.6GB | 2.99 → 1.05 |
+| QLoRA (PEFT) | 17.0 h (61,065 s) | 12.9GB | 3.05 → 1.07 |
+| DoRA (PEFT) | 28.0 h (100,759 s) | 22.6GB | 2.99 → 1.04 |
+| LoRA (from scratch) | 15.2 h (54,702 s) | 22.6GB | 2.99 → 1.06 |
+| QLoRA (from scratch) | 20.8 h (75,038 s) | 12.9GB | 3.05 → 1.07 |
+| DoRA (from scratch) | 28.0 h (100,693 s) | 22.6GB | 2.99 → 1.03 |
+
+All methods train about 0.7% of the parameters (LoRA and QLoRA: 56.6M, DoRA: 57.4M), so each adapter is only about 220MB.
 
 Time and memory are for one L40S 48GB. How everything was measured: [docs/results.md](docs/results.md)
 
