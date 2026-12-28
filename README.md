@@ -8,7 +8,7 @@ LoRA, QLoRA and DoRA on Llama 3 8B, each implemented from scratch and with Huggi
 | **QLoRA** | [`qlora_scratch.py`](qlora/qlora_scratch.py) | [`train_qlora_scratch.py`](qlora/train_qlora_scratch.py) | [`train_qlora_peft.py`](qlora/train_qlora_peft.py) |
 | **DoRA** | [`dora_scratch.py`](dora/dora_scratch.py) | [`train_dora_scratch.py`](dora/train_dora_scratch.py) | [`train_dora_peft.py`](dora/train_dora_peft.py) |
 
-The from-scratch versions use neither PEFT nor bitsandbytes. The PEFT versions use bitsandbytes 4-bit for QLoRA and `use_dora=True` for DoRA.
+The from-scratch versions use neither PEFT nor bitsandbytes, the 4-bit quantization library behind the PEFT version of QLoRA.
 
 Tests check that the from-scratch versions match PEFT, bitsandbytes and the papers' equations (`tests/`).
 
@@ -20,21 +20,21 @@ To run it yourself, see [Setup and running](docs/setup.md) and [Training setup](
 
 ![Average accuracy against peak training memory and training time for LoRA, QLoRA and DoRA](assets/cost_vs_accuracy.png)
 
-### Commonsense (LLaMA3-8B, accuracy %)
+### Commonsense (LLaMA3-8B, r = 32, accuracy %)
 
 ![Accuracy on the 8 commonsense tasks for the original model, LoRA, QLoRA and DoRA](assets/accuracy_by_task.png)
 
-| Method | r | BoolQ | PIQA | SIQA | HellaSwag | WinoGrande | ARC-e | ARC-c | OBQA | Average |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Original model (no fine-tuning, this repo)* | - | 52.9 | 51.1 | 36.1 | 26.1 | 15.9 | 53.8 | 43.0 | 31.0 | 38.7 |
-| LoRA (DoRA paper) | 32 | 70.8 | 85.2 | 79.9 | 91.7 | 84.3 | 84.2 | 71.2 | 79.0 | 80.8 |
-| DoRA (DoRA paper) | 32 | 74.6 | 89.3 | 79.9 | 95.5 | 85.6 | 90.5 | 80.4 | 85.8 | 85.2 |
-| LoRA (PEFT, this repo) | 32 | 71.3 | 85.6 | 79.9 | 91.8 | 83.1 | 83.9 | 71.4 | 82.6 | 81.2 |
-| QLoRA (PEFT, this repo) | 32 | 70.6 | 83.9 | 78.8 | 91.9 | 82.2 | 83.8 | 71.8 | 81.4 | 80.5 |
-| DoRA (PEFT, this repo) | 32 | 73.9 | 89.7 | 79.2 | 95.3 | 85.9 | 89.8 | 79.9 | 86.0 | 85.0 |
-| LoRA (from scratch, this repo) | 32 | 71.5 | 86.7 | 79.2 | 92.1 | 81.5 | 85.2 | 72.4 | 81.6 | 81.3 |
-| QLoRA (from scratch, this repo) | 32 | 70.0 | 85.9 | 79.3 | 91.4 | 83.4 | 84.0 | 70.5 | 81.8 | 80.8 |
-| DoRA (from scratch, this repo) | 32 | 76.0 | 89.1 | 80.4 | 95.4 | 85.8 | 91.0 | 80.1 | 86.6 | 85.6 |
+| Method | BoolQ | PIQA | SIQA | HellaSwag | WinoGrande | ARC-e | ARC-c | OBQA | Average |
+|---|---|---|---|---|---|---|---|---|---|
+| Original model (no fine-tuning, this repo)* | 52.9 | 51.1 | 36.1 | 26.1 | 15.9 | 53.8 | 43.0 | 31.0 | 38.7 |
+| LoRA (DoRA paper) | 70.8 | 85.2 | 79.9 | 91.7 | 84.3 | 84.2 | 71.2 | 79.0 | 80.8 |
+| DoRA (DoRA paper) | 74.6 | 89.3 | 79.9 | 95.5 | 85.6 | 90.5 | 80.4 | 85.8 | 85.2 |
+| LoRA (PEFT, this repo) | 71.3 | 85.6 | 79.9 | 91.8 | 83.1 | 83.9 | 71.4 | 82.6 | 81.2 |
+| QLoRA (PEFT, this repo) | 70.6 | 83.9 | 78.8 | 91.9 | 82.2 | 83.8 | 71.8 | 81.4 | 80.5 |
+| DoRA (PEFT, this repo) | 73.9 | 89.7 | 79.2 | 95.3 | 85.9 | 89.8 | 79.9 | 86.0 | 85.0 |
+| LoRA (from scratch, this repo) | 71.5 | 86.7 | 79.2 | 92.1 | 81.5 | 85.2 | 72.4 | 81.6 | 81.3 |
+| QLoRA (from scratch, this repo) | 70.0 | 85.9 | 79.3 | 91.4 | 83.4 | 84.0 | 70.5 | 81.8 | 80.8 |
+| DoRA (from scratch, this repo) | 76.0 | 89.1 | 80.4 | 95.4 | 85.8 | 91.0 | 80.1 | 86.6 | 85.6 |
 
 | Method | Training time | Peak memory (PyTorch) | VRAM (nvidia-smi) | Adapter | Trainable parameters | Eval loss (before → after) |
 |---|---|---|---|---|---|---|
